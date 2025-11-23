@@ -39,4 +39,5 @@ public class UserRepositoryTests {
         User user = userRepository.searchBy("Paco", Pageable.ofSize(1)).getContent().getFirst();
         assertEquals("088888888",user.getPhone());
     }
+
 }

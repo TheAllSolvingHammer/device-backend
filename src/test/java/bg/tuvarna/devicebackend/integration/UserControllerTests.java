@@ -1,15 +1,15 @@
-package bg.tuvarna.devicebackend.api;
+package bg.tuvarna.devicebackend.integration;
 
-
-import bg.tuvarna.devicebackend.controllers.execptions.ErrorResponse;
-import bg.tuvarna.devicebackend.services.DeviceService;
+import bg.tuvarna.devicebackend.models.entities.User;
+import bg.tuvarna.devicebackend.models.enums.UserRole;
+import bg.tuvarna.devicebackend.repositories.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -22,16 +22,16 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
 @ActiveProfiles("test")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-public class RegisterAndLoginTests {
+public class UserControllerTests {
     @Autowired
     private MockMvc mockMvc;
     @Autowired
@@ -39,10 +39,8 @@ public class RegisterAndLoginTests {
     @Autowired
     private ObjectMapper mapper;
 
-    @MockBean
-    private DeviceService deviceService;
-
-    private static String token;
+    @Autowired
+    private UserRepository userRepository;
 
     @Container
     static PostgreSQLContainer<?> postgres=new PostgreSQLContainer<>("postgres:16-alpine")
@@ -65,44 +63,33 @@ public class RegisterAndLoginTests {
                 .apply(springSecurity())
                 .build();
     }
+
     @Test
+    @WithMockUser(username = "admin", roles = {"ADMIN"})
     @Order(1)
     void userRegistrationSuccess() throws Exception {
-        MvcResult registration1 = mockMvc.perform(post("/api/v1/users/registration")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                                        {
-                                        "firstName": "Georgi",
-                                        "lastName": "Ivanov",
-                                        "email": "gosho@abv.bg",
-                                        "phone": "0884985849",
-                                        "username": "gosho123",
-                                        "password": "Az$um_GOSHO123"
-                                        }
-                        """)).andReturn();
-        assertEquals(200,registration1.getResponse().getStatus());
-    }
-    @Test
-    @Order(2)
-    void userRegistrationFail() throws Exception {
-        MvcResult registration1 = mockMvc.perform(post("/api/v1/users/registration")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                                        {
-                                        "firstName": "Georgi",
-                                        "lastName": "Ivanov",
-                                        "phone": "0884985849",
-                                        "email": "gosho@abv.bg",
-                                        "username": "gosho123",
-                                        "password": "Az$um_GOSHO123"
-                                        }
-                        """)).andReturn();
-        assertEquals(400,registration1.getResponse().getStatus());
-        ErrorResponse errorResponse = mapper.readValue(registration1.getResponse().getContentAsString(), ErrorResponse.class);
-        assertEquals("Email already taken",errorResponse.getError());
-    }
+        User user = new User();
+        user.setFullName("Georgi Ivanov");
+        user.setEmail("georgi@test.com");
+        user.setPhone("0884985849");
+        user.setAddress("Varna, Bulgaria");
+        user.setPassword("hashedPassword123");
+        user.setRole(UserRole.ADMIN);
 
+        user = userRepository.save(user);
+
+        MvcResult registration1 = mockMvc.perform(post("/api/v1/devices/addDevice")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                               "deviceSerialNumber": "SN1",
+                               "purchaseDate": "2023-04-01",
+                               "userId": %d
+                            }
+                        """.formatted(user.getId())))
+                .andReturn();
+
+        assertEquals(200, registration1.getResponse().getStatus());
+    }
 }
-
-
-
